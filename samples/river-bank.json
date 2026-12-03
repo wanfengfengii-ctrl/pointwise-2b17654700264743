@@ -1,0 +1,24 @@
+{
+  "map": {
+    "map_id": "river-map",
+    "venue_id": "river",
+    "panels": ["E", "S", "A", "B"],
+    "halls": ["W", "D"],
+    "links": [["E", "A"], ["S", "A"], ["A", "W"], ["A", "D"], ["A", "E"], ["B", "A"], ["B", "W"]],
+    "starts": ["E", "S"]
+  },
+  "west": {
+    "release_id": "west-1",
+    "map_id": "river-map",
+    "color": "blue",
+    "hall": "W",
+    "arrows": {"E": "A", "S": "A", "A": "W"}
+  },
+  "east": {
+    "release_id": "east-1",
+    "map_id": "river-map",
+    "color": "blue",
+    "hall": "D",
+    "arrows": {"E": "A", "S": "A", "A": "D"}
+  }
+}
