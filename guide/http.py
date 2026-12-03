@@ -16,6 +16,9 @@ from guide.exit.closing import init_stop_schema, stop_admission
 from guide.exit.departures import register_departure
 from guide.exit.presence import read_presence
 from guide.exit.receipts import init_departure_schema
+from guide.priority.http_api import handle_priority
+from guide.priority.ledger import attach_closure_priority, stop_blocker
+from guide.priority.schema import init_priority_schema
 from guide.record.closure import freeze_closure, init_closure_schema
 from guide.record.readback import read_closure
 from guide.route.maps import init_map_schema, read_map, register_map
@@ -41,7 +44,7 @@ def initialize_database(database) -> None:
         for initialize in (
             init_map_schema, init_release_schema, init_install_receipt_schema, init_panel_schema,
             init_readiness_schema, init_session_schema, init_card_schema, init_issue_receipt_schema,
-            init_departure_schema, init_stop_schema, init_closure_schema,
+            init_departure_schema, init_stop_schema, init_closure_schema, init_priority_schema,
         ):
             initialize(db)
 
@@ -51,7 +54,10 @@ def _install(db, **body):
 
 
 def _close(db, **body):
-    return freeze_closure(db, **body).book
+    stored = freeze_closure(db, **body)
+    book = stored.book
+    attach_closure_priority(db, body['session_id'], book)
+    return book
 
 
 _POST = {
@@ -114,6 +120,9 @@ class GuideRequestHandler(BaseHTTPRequestHandler):
             case ['sessions', raw_id, 'stop']:
                 check_fields(body)
                 session_id = identifier(raw_id, 'session_id')
+                blocker = stop_blocker(db, session_id)
+                if blocker is not None:
+                    raise GuideError(202, blocker.pop('error'), **blocker)
                 stop = stop_admission(db, session_id)
                 presence = read_presence(db, session_id)
                 return {'stop': asdict(stop), 'pending_cards': presence.pending_cards,
@@ -140,6 +149,10 @@ class GuideRequestHandler(BaseHTTPRequestHandler):
         try:
             parts = [unquote(part) for part in urlsplit(self.path).path.split('/')[1:]]
             body = self._read_body() if write else None
+            if parts and parts[0] == 'priority-turns':
+                result = handle_priority(self.server.database, self.command, parts, body)
+                self._send(200, result)
+                return
             with _transaction(self.server.database, write=write) as db:
                 result = self._write_result(db, parts, body) if write else self._read_result(db, parts)
             self._send(200, result if isinstance(result, dict) else asdict(result))
